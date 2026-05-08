@@ -1,0 +1,80 @@
+{
+  "meta": {
+    "start_time": "2026-05-08T17:16:55.596045",
+    "end_time": "",
+    "total_duration_seconds": 0,
+    "total_rounds": 1
+  },
+  "summary": {
+    "passed": 1,
+    "crashes": 0,
+    "unique_crashes": 0
+  },
+  "coverage": {
+    "final": {
+      "function_coverage": {
+        "harness": {
+          "total_lines": 73,
+          "covered_lines": [
+            7,
+            8,
+            9,
+            11,
+            12,
+            13,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            62,
+            63,
+            64,
+            69,
+            70,
+            71,
+            72,
+            73,
+            75,
+            76,
+            77,
+            78,
+            80,
+            81,
+            86,
+            87,
+            89,
+            90,
+            96,
+            98,
+            99,
+            100,
+            105,
+            106,
+            107
+          ]
+        }
+      }
+    },
+    "trend": [
+      {
+        "round": 1,
+        "harness": 0.5068
+      }
+    ]
+  },
+  "agent_performance": {
+    "MutationAgent": {
+      "budget_used": 1,
+      "new_paths_found": 0,
+      "crashes_found": 0
+    }
+  },
+  "crashes": [],
+  "seed_pool_stats": {
+    "whitebox_seeds": 0,
+    "greybox_seeds": 1,
+    "unique_crashes": 0
+  }
+}

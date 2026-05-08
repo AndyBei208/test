@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -L -o v1.7.18.tar.gz https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz)",
+      "Bash(tar -xzf v1.7.18.tar.gz)",
+      "Bash(mv cJSON-1.7.18 cjson)",
+      "Bash(rm v1.7.18.tar.gz)",
+      "Bash(mkdir -p /Users/andrewli/Desktop/test/vendor)",
+      "Bash(mkdir -p /Users/andrewli/Desktop/test/vendor/cjson)",
+      "Bash(curl -L --max-time 60 -o /Users/andrewli/Desktop/test/vendor/cjson/cJSON.c https://raw.githubusercontent.com/DaveGamble/cJSON/v1.7.18/cJSON.c)",
+      "Bash(curl -L --max-time 60 -o /Users/andrewli/Desktop/test/vendor/cjson/cJSON.h https://raw.githubusercontent.com/DaveGamble/cJSON/v1.7.18/cJSON.h)",
+      "Bash(docker build *)",
+      "Bash(gcc -fsyntax-only -I/Users/andrewli/Desktop/test/vendor/cjson /Users/andrewli/Desktop/test/cjson_mast/templates/harness.c)",
+      "Bash(gcc -g -O0 -Ivendor/cjson cjson_mast/templates/harness.c vendor/cjson/cJSON.c -o /tmp/harness_test)",
+      "Bash(echo '{\"a\":1}')",
+      "Bash(/tmp/harness_test --roundtrip /tmp/test_input.txt)",
+      "Bash(docker info *)",
+      "Bash(docker run *)",
+      "Bash(pip install *)",
+      "Bash(python -m pytest cjson_mast/tests/test_seed_pool.py cjson_mast/tests/test_coordinator.py -v)",
+      "Bash(PYTHONPATH=/Users/andrewli/Desktop/test python3 *)",
+      "Bash(python3 *)",
+      "Bash(env)"
+    ]
+  }
+}
