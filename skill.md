@@ -290,6 +290,57 @@ for result in results:
 
 ---
 
+## 16. LLM 环境变量名不匹配
+
+**现象**：
+用户已配置 `BAILIAN_API_KEY` 但代码读取 `DASHSCOPE_API_KEY`，导致 API key 为空。
+
+**解决**：
+在 `LLMConfig` 中按优先级读取多个变量名：
+```python
+api_key: str = field(default_factory=lambda: os.environ.get(
+    "DASHSCOPE_API_KEY",
+    os.environ.get("BAILIAN_API_KEY",
+    os.environ.get("OPENAI_API_KEY", ""))
+))
+```
+
+---
+
+## 17. qwen 返回复杂 JSON 无法被 `split("\n")` 正确提取
+
+**现象**：
+qwen 返回的嵌套 JSON 对象包含特殊字符，`response.split("\n")` 后 `json.loads` 报 `Extra data`。
+
+**解决**：
+新增 `extract_json_objects()` 函数，通过括号匹配（跟踪字符串状态和转义字符）提取 JSON：
+```python
+def extract_json_objects(text: str) -> list:
+    results = []
+    i = 0
+    while i < len(text):
+        if text[i] in ('{', '['):
+            depth = 1
+            start = i
+            i += 1
+            in_string, escape = False, False
+            while i < len(text) and depth > 0:
+                ch = text[i]
+                if escape: escape = False
+                elif ch == '\\' and in_string: escape = True
+                elif ch == '"': in_string = not in_string
+                elif not in_string:
+                    if ch in ('{', '['): depth += 1
+                    elif ch in ('}', ']'):
+                        depth -= 1
+                        if depth == 0: results.append(text[start:i+1])
+                i += 1
+        i += 1
+    return results
+```
+
+---
+
 ## 快速参考：当前 Dockerfile
 
 ```dockerfile

@@ -1,0 +1,119 @@
+======================================================================
+CJSON-MAST 全量测试详细报告（LLM 启用版）
+======================================================================
+开始时间: 2026-05-19T09:10:32.627086
+结束时间: 2026-05-19T09:59:24.438813
+总耗时: 2931.8 秒 (48.9 分钟)
+
+--- 执行摘要 ---
+配置轮次: 20
+每轮预算: 12
+实际运行轮次: 20
+是否因收敛提前停止: 否
+
+--- 种子池统计 ---
+Whitebox 种子数: 18
+Greybox 种子数: 80
+唯一崩溃数: 0
+唯一输入总数: 98
+
+--- 覆盖率统计 ---
+跟踪函数总数: 39
+cJSON 函数数: 38
+有覆盖的函数: 23
+无覆盖的函数: 16
+整体覆盖行数: 586 / 1592 (36.8%)
+cJSON 覆盖行数: 547 / 1519 (36.0%)
+
+--- Agent 绩效 ---
+  BoundaryAgent:
+    budget_used: 84
+    new_paths_found: 138
+    crashes_found: 0
+  MutationAgent:
+    budget_used: 709
+    new_paths_found: 228
+    crashes_found: 0
+  MutationAgent-LLM:
+    budget_used: 164
+    new_paths_found: 14
+    crashes_found: 0
+  StructureAgent:
+    budget_used: 84
+    new_paths_found: 206
+    crashes_found: 0
+
+--- 崩溃报告 ---
+未发现崩溃
+
+--- 有覆盖的函数详情 ---
+  cJSON_cJSON_Delete                                         18/   24   75.0%
+  cJSON_cJSON_New_Item                                        6/   10   60.0%
+  cJSON_compare_double                                        3/    5   60.0%
+  cJSON_parse_hex4                                           20/   34   58.8%
+  cJSON_update_offset                                         6/   11   54.5%
+  harness                                                    39/   73   53.4%
+  cJSON_print_string                                          2/    4   50.0%
+  cJSON_cJSON_Parse                                           2/    4   50.0%
+  cJSON_cJSON_Print                                           2/    4   50.0%
+  cJSON_print_object                                          1/    2   50.0%
+  cJSON_print_number                                         33/   68   48.5%
+  cJSON_parse_string                                         58/  128   45.3%
+  cJSON_utf16_literal_to_utf8                                53/  119   44.5%
+  cJSON_cJSON_ParseWithLengthOpts                            34/   78   43.6%
+  cJSON_parse_value                                         174/  405   43.0%
+  cJSON_buffer_skip_whitespace                               10/   24   41.7%
+  cJSON_print_string_ptr                                     47/  120   39.2%
+  cJSON_parse_number                                         29/   75   38.7%
+  cJSON_skip_utf8_bom                                         5/   14   35.7%
+  cJSON_cJSON_ParseWithOpts                                   5/   14   35.7%
+  cJSON_print                                                17/   66   25.8%
+  cJSON_ensure                                               20/   84   23.8%
+  cJSON_get_decimal_point                                     2/    9   22.2%
+
+--- 无覆盖的函数 ---
+  cJSON_cJSON_GetErrorPtr                                     0/    4    0.0%
+  cJSON_cJSON_GetStringValue                                  0/    9    0.0%
+  cJSON_cJSON_GetNumberValue                                  0/    9    0.0%
+  cJSON_cJSON_Version                                         0/    7    0.0%
+  cJSON_case_insensitive_strcmp                               0/   22    0.0%
+  cJSON_internal_malloc                                       0/    4    0.0%
+  cJSON_internal_free                                         0/    4    0.0%
+  cJSON_internal_realloc                                      0/    4    0.0%
+  cJSON_cJSON_strdup                                          0/   20    0.0%
+  cJSON_cJSON_InitHooks                                       0/   30    0.0%
+  cJSON_cJSON_SetNumberHelper                                 0/   17    0.0%
+  cJSON_cJSON_SetValuestring                                  0/   31    0.0%
+  cJSON_cJSON_ParseWithLength                                 0/    4    0.0%
+  cJSON_cJSON_PrintUnformatted                                0/    4    0.0%
+  cJSON_cJSON_PrintBuffered                                   0/   30    0.0%
+  cJSON_cJSON_PrintPreallocated                               0/   18    0.0%
+
+--- 覆盖率趋势（每轮 parse_value） ---
+  Round  1: parse_value=40.5%
+  Round  2: parse_value=42.2%
+  Round  3: parse_value=42.5%
+  Round  4: parse_value=42.5%
+  Round  5: parse_value=42.5%
+  Round  6: parse_value=42.5%
+  Round  7: parse_value=43.0%
+  Round  8: parse_value=43.0%
+  Round  9: parse_value=43.0%
+  Round 10: parse_value=43.0%
+  Round 11: parse_value=43.0%
+  Round 12: parse_value=43.0%
+  Round 13: parse_value=43.0%
+  Round 14: parse_value=43.0%
+  Round 15: parse_value=43.0%
+  Round 16: parse_value=43.0%
+  Round 17: parse_value=43.0%
+  Round 18: parse_value=43.0%
+  Round 19: parse_value=43.0%
+  Round 20: parse_value=43.0%
+
+======================================================================
+输出文件:
+  full_output/results.json
+  full_output/report.html
+  full_output/detail.txt
+======================================================================

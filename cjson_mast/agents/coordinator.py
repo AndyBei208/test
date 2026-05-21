@@ -49,8 +49,11 @@ class CoordinatorAgent(BaseAgent):
         # Step 2 & 3: 覆盖率缺口加权
         low_coverage_funcs = self.coverage_map.find_low_coverage()
         specialties = {
-            "StructureAgent": ["parse_object", "parse_array"],
-            "BoundaryAgent": ["parse_string", "parse_number"],
+            "StructureAgent": ["cJSON_parse_value", "cJSON_parse_object",
+                              "cJSON_parse_array", "cJSON_print_object"],
+            "BoundaryAgent": ["cJSON_parse_string", "cJSON_parse_number",
+                             "cJSON_print_number", "cJSON_print_string",
+                             "cJSON_print_string_ptr"],
             "MutationAgent": ["all"]
         }
 
@@ -71,11 +74,13 @@ class CoordinatorAgent(BaseAgent):
             bonus = 1 + uncovered * 0.5  # 缺口越大，加分越多
             scores[agent_id] *= bonus
 
-        # Step 4: Softmax分配
-        total_score = sum(math.exp(s) for s in scores.values())
+        # Step 4: Softmax分配（减去最大值防溢出）
+        max_score = max(scores.values())
+        exp_scores = {k: math.exp(v - max_score) for k, v in scores.items()}
+        total_score = sum(exp_scores.values())
         budgets = {
-            agent_id: int(total_budget * math.exp(score) / total_score)
-            for agent_id, score in scores.items()
+            agent_id: int(total_budget * exp_scores[agent_id] / total_score)
+            for agent_id in agent_types
         }
 
         # 确保总和等于total_budget（处理舍入误差）

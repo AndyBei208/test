@@ -33,7 +33,7 @@ def generate_node(state: MASTState) -> MASTState:
     pool_dict = state.get("seed_pool", {})
     seed_pool = _dict_to_seed_pool(pool_dict) if pool_dict else SeedPool()
 
-    llm_config = LLMConfig(enabled=False)  # 默认禁用，避免依赖 openai
+    llm_config = LLMConfig()  # 从环境变量读取 key，默认启用
 
     # 白盒引擎组
     if budgets.get("StructureAgent", 0) > 0:

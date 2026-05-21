@@ -4,6 +4,7 @@ from typing import Dict, List, Optional
 
 from ..config import LLMConfig, StructureConfig
 from ..llm.generator import LLMGenerator
+from ..llm.validators import extract_json_objects
 from ..models.coverage import CoverageMap
 from ..models.seed import Seed
 from .base import BaseAgent
@@ -77,7 +78,7 @@ class StructureAgent(BaseAgent):
 
         # 调用LLM API
         response = self.llm.complete(prompt)
-        json_strings = [line.strip() for line in response.split("\n") if line.strip().startswith("{")]
+        json_strings = extract_json_objects(response)
 
         # 验证并包装为Seed
         seeds = []

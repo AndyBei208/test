@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass, field
 from typing import Optional, List
 
@@ -18,7 +19,7 @@ class MASTConfig:
 @dataclass
 class StructureConfig:
     """StructureAgent配置"""
-    max_depth: int = 100
+    max_depth: int = 10
     max_properties: int = 5
     max_array_length: int = 10
 
@@ -44,17 +45,39 @@ class MutationConfig:
     ])
 
 
-import os
+def _get_api_key() -> str:
+    """按优先级读取 LLM API key，兼容多种环境变量"""
+    for var in ("ANTHROPIC_AUTH_TOKEN", "DASHSCOPE_API_KEY",
+                "BAILIAN_API_KEY", "OPENAI_API_KEY"):
+        val = os.environ.get(var, "")
+        if val:
+            return val
+    return ""
+
+
+def _get_api_base() -> str:
+    """读取 API base URL"""
+    return os.environ.get("ANTHROPIC_BASE_URL", "https://api.kimi.com/coding/")
+
+
+def _get_provider() -> str:
+    """根据 base_url 判断协议类型"""
+    base = _get_api_base()
+    if "kimi.com" in base or "anthropic" in base.lower():
+        return "anthropic"
+    return "openai"
+
 
 @dataclass
 class LLMConfig:
     """LLM增强模块配置"""
     enabled: bool = True
-    api_key: str = field(default_factory=lambda: os.environ.get("DASHSCOPE_API_KEY", os.environ.get("BAILIAN_API_KEY", os.environ.get("OPENAI_API_KEY", ""))))
-    model: str = "qwen-plus"  # 阿里云百炼平台默认模型
-    base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"  # 百炼 OpenAI 兼容模式
-    timeout: int = 30
-    max_tokens: int = 2048
+    api_key: str = field(default_factory=_get_api_key)
+    api_base: str = field(default_factory=_get_api_base)
+    provider: str = field(default_factory=_get_provider)
+    model: str = "claude-3-5-sonnet-20241022"
+    timeout: int = 180
+    max_tokens: int = 4096
     temperature: float = 0.7
     llm_ratio: float = 0.2
     advisor_interval: int = 5

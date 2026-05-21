@@ -5,6 +5,7 @@ from typing import Callable, List, Optional
 
 from ..config import LLMConfig, MutationConfig
 from ..llm.generator import LLMGenerator
+from ..llm.validators import extract_json_objects
 from ..models.seed import Seed
 from .base import BaseAgent
 from .seed_pool import SeedPool
@@ -87,9 +88,14 @@ class MutationAgent(BaseAgent):
             last_crash = crash_history[-1]
             crash_context = f"最近崩溃：{last_crash.get('type', 'unknown')}，输入：{last_crash.get('input', '')[:50]}"
 
+        # 截断过长的种子（降低 prompt 大小，避免超时）
+        seed_str = base_seed.raw_input
+        if len(seed_str) > 500:
+            seed_str = seed_str[:500] + "..."
+
         prompt = f"""你是一个JSON模糊测试专家。请对以下JSON种子进行针对性变异：
 
-原始种子：{base_seed.raw_input}
+原始种子：{seed_str}
 {crash_context}
 
 请生成{budget}个变异后的JSON字符串。变异策略：
@@ -100,7 +106,7 @@ class MutationAgent(BaseAgent):
 只输出JSON字符串，每行一个，不要解释。"""
 
         response = self.llm.complete(prompt)
-        json_strings = [line.strip() for line in response.split("\n") if line.strip().startswith("{") or line.strip().startswith("[")]
+        json_strings = extract_json_objects(response)
 
         seeds = []
         for s in json_strings[:budget]:

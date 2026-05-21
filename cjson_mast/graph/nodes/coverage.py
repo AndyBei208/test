@@ -35,3 +35,20 @@ def collect_coverage(gcda_dir: str, source_files: list) -> CoverageMap:
         coverage_map.update(func_name, covered_lines, total_lines)
 
     return coverage_map
+
+
+def collect_function_coverage(gcda_dir: str, source_file: str,
+                              function_ranges: dict) -> dict:
+    """
+    按函数拆分覆盖率数据。
+
+    返回 {函数名: {covered_lines, total_lines, coverage_rate}}
+    """
+    from ...llm.coverage_parser import split_coverage_by_function
+
+    gcov_file = os.path.join(gcda_dir, f"{os.path.basename(source_file)}.gcov")
+    if not os.path.exists(gcov_file):
+        return {}
+
+    covered_lines, total_lines = parse_gcov_file(gcov_file)
+    return split_coverage_by_function(covered_lines, total_lines, function_ranges)

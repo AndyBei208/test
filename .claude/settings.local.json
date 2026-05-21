@@ -20,7 +20,30 @@
       "Bash(python -m pytest cjson_mast/tests/test_seed_pool.py cjson_mast/tests/test_coordinator.py -v)",
       "Bash(PYTHONPATH=/Users/andrewli/Desktop/test python3 *)",
       "Bash(python3 *)",
-      "Bash(env)"
+      "Bash(env)",
+      "Bash(/Users/andrewli/.pyenv/versions/3.10.13/bin/python3 *)",
+      "Bash(PYTHONPATH=/Users/andrewli/Desktop/test /Users/andrewli/.pyenv/versions/3.10.13/bin/python3 *)",
+      "Bash(grep -n \"^static.*parse_object\\\\|^static.*parse_value\\\\|^{$\" vendor/cjson/cJSON.c)",
+      "Bash(/Users/andrewli/.pyenv/versions/3.10.13/bin/pip install *)",
+      "Bash(export ANTHROPIC_AUTH_TOKEN=\"sk-kimi-VQhkbcQpfOOstwJnFEHDciazRmEellvIewITLSo9YjXVTa3KRfgW3prYwQMMYDBX\")",
+      "Bash(export ANTHROPIC_BASE_URL=\"https://api.kimi.com/coding/\")",
+      "Bash(python *)",
+      "Bash(pstree -p 81844)",
+      "Bash(tee /tmp/mast_debug.log)",
+      "Bash(tee /tmp/mast_full_test.log)",
+      "Bash(awk '{print $2}')",
+      "Bash(kill 84283 84281)",
+      "Bash(tee /tmp/mast_full_test_v2.log)",
+      "Bash(tee /tmp/mast_full_test_v3.log)",
+      "Bash(tee /tmp/mast_full_test_v4.log)",
+      "Bash(tee /tmp/mast_full_test_final.log)",
+      "Bash(tee /tmp/mast_llm_test.log)",
+      "Bash(tee /tmp/mast_llm_final.log)",
+      "Bash(tee /tmp/mast_llm_final2.log)",
+      "Bash(awk '{print $11, $3, $4, $10}')",
+      "Bash(awk '{print $2, $3, $4, $10}')",
+      "Bash(awk '{print $3, $4, $10}')",
+      "Bash(pip3 show *)"
     ]
   }
 }

@@ -94,8 +94,9 @@ class DockerRunner:
                 tmpdir, timeout=10
             )
 
-            # gcov
+            # gcov - 同时收集 harness.c 和 cJSON.c
             self._docker_run(["gcov", "harness.c"], tmpdir, timeout=10)
+            self._docker_run(["gcov", "cJSON.c"], tmpdir, timeout=10)
 
             # 收集结果
             return self._collect_results(tmpdir, exec_result, valgrind_result)
@@ -136,19 +137,33 @@ class DockerRunner:
             from ..graph.nodes.valgrind import parse_valgrind_xml
             valgrind_data = parse_valgrind_xml(valgrind_xml_path)
 
-        # 解析 gcov
+        # 解析 gcov - harness.c 全文件，cJSON.c 按函数拆分
+        from ..graph.nodes.coverage import parse_gcov_file, collect_function_coverage
+        from ..llm.coverage_parser import extract_function_ranges
+
         gcov_data = {}
+        # harness.c: 全文件统计
         gcov_path = os.path.join(tmpdir, "harness.c.gcov")
         if os.path.exists(gcov_path):
-            from ..graph.nodes.coverage import parse_gcov_file
             covered_lines, total_lines = parse_gcov_file(gcov_path)
-            gcov_data = {
-                "harness": {
-                    "covered_lines": list(covered_lines),
-                    "total_lines": total_lines,
-                    "coverage_rate": len(covered_lines) / max(total_lines, 1)
-                }
+            gcov_data["harness"] = {
+                "covered_lines": list(covered_lines),
+                "total_lines": total_lines,
+                "coverage_rate": len(covered_lines) / max(total_lines, 1)
             }
+
+        # cJSON.c: 按函数拆分
+        func_ranges = extract_function_ranges()
+        if func_ranges:
+            func_cov = collect_function_coverage(tmpdir, "cJSON.c", func_ranges)
+            for func_name, data in func_cov.items():
+                gcov_data[f"cJSON_{func_name}"] = {
+                    "covered_lines": data["covered_lines"],
+                    "total_lines": data["total_lines"],
+                    "coverage_rate": len(data["covered_lines"]) / max(data["total_lines"], 1),
+                    "start_line": data.get("start_line", 0),
+                    "end_line": data.get("end_line", 0),
+                }
 
         # 崩溃检测
         crashed = exec_result["returncode"] < 0 or (
@@ -210,23 +225,33 @@ class DockerRunner:
                 capture_output=True, text=True, timeout=5
             )
 
-            # 本地 gcov
-            subprocess.run(["gcov", "harness.c"], cwd=tmpdir,
-                           capture_output=True, timeout=10)
+            # 本地 gcov - 同时收集 harness.c 和 cJSON.c
+            subprocess.run(["gcov", "harness.c"], cwd=tmpdir, capture_output=True, timeout=10)
+            subprocess.run(["gcov", "cJSON.c"], cwd=tmpdir, capture_output=True, timeout=10)
 
-            # 解析 gcov
+            # 解析 gcov - harness.c 全文件，cJSON.c 按函数拆分
+            from ..graph.nodes.coverage import parse_gcov_file, collect_function_coverage
+            from ..llm.coverage_parser import extract_function_ranges
+
             gcov_data = {}
             gcov_path = os.path.join(tmpdir, "harness.c.gcov")
             if os.path.exists(gcov_path):
-                from ..graph.nodes.coverage import parse_gcov_file
                 covered_lines, total_lines = parse_gcov_file(gcov_path)
-                gcov_data = {
-                    "harness": {
-                        "covered_lines": list(covered_lines),
-                        "total_lines": total_lines,
-                        "coverage_rate": len(covered_lines) / max(total_lines, 1)
-                    }
+                gcov_data["harness"] = {
+                    "covered_lines": list(covered_lines),
+                    "total_lines": total_lines,
+                    "coverage_rate": len(covered_lines) / max(total_lines, 1)
                 }
+
+            func_ranges = extract_function_ranges()
+            if func_ranges:
+                func_cov = collect_function_coverage(tmpdir, "cJSON.c", func_ranges)
+                for func_name, data in func_cov.items():
+                    gcov_data[f"cJSON_{func_name}"] = {
+                        "covered_lines": data["covered_lines"],
+                        "total_lines": data["total_lines"],
+                        "coverage_rate": len(data["covered_lines"]) / max(data["total_lines"], 1),
+                    }
 
             crashed = exec_proc.returncode < 0 or (
                 exec_proc.returncode != 0 and "Assertion" in exec_proc.stderr

@@ -190,7 +190,7 @@ class BoundaryAgent(BaseAgent):
                 result.append(line)
                 brace_count += line.count("{")
                 brace_count -= line.count("}")
-                if brace_count == 0 and "{" in result:
+                if brace_count == 0 and any("{" in ln for ln in result):
                     break
 
         return "".join(result)

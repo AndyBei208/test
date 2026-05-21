@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CJSON-MAST 软件测试智能体 - 流程演示</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background:#0f1923; color:#d4d4d8; overflow:hidden; height:100vh; }
+#app { display:flex; flex-direction:column; height:100vh; }
+
+/* 顶栏 */
+#topbar { background:#1a2735; padding:14px 28px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #2a3a50; flex-shrink:0; }
+#topbar h1 { font-size:20px; color:#e0e0e0; letter-spacing:0.5px; }
+#topbar .badge { background:#00b89433; color:#00b894; padding:4px 12px; border-radius:12px; font-size:12px; border:1px solid #00b89455; }
+#controls { display:flex; gap:8px; }
+#controls button { padding:8px 18px; border-radius:6px; border:1px solid #3a5070; background:#1a3040; color:#c0c8d8; cursor:pointer; font-size:13px; transition:all .2s; }
+#controls button:hover { background:#2a4050; border-color:#5a7090; }
+#controls button.active { background:#0066cc; border-color:#0066cc; color:#fff; }
+#controls button.play-btn { background:#00b894; border-color:#00b894; color:#fff; font-weight:bold; }
+
+/* 主画布 */
+#main-canvas { flex:1; position:relative; overflow:hidden; }
+canvas { display:block; width:100%; height:100%; }
+
+/* 底栏状态 */
+#statusbar { background:#1a2735; padding:10px 28px; display:flex; align-items:center; justify-content:space-between; border-top:1px solid #2a3a50; font-size:13px; color:#8899aa; flex-shrink:0; }
+#statusbar .step-indicator { display:flex; gap:6px; align-items:center; }
+#statusbar .dot { width:8px; height:8px; border-radius:50%; background:#3a5070; }
+#statusbar .dot.done { background:#00b894; }
+#statusbar .dot.active { background:#ffa500; animation:pulse .8s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;box-shadow:0 0 6px #ffa500;} 50%{opacity:.5;box-shadow:none;} }
+
+/* 弹窗 */
+.info-popup { display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:#1a3040; border:1px solid #3a6080; border-radius:10px; padding:24px 30px; z-index:10; min-width:300px; box-shadow:0 8px 32px rgba(0,0,0,.5); }
+.info-popup.show { display:block; }
+.info-popup h3 { color:#e0e0e0; margin-bottom:12px; font-size:16px; }
+.info-popup .kv { display:flex; justify-content:space-between; padding:4px 0; color:#8899aa; font-size:13px; }
+.info-popup .kv span:last-child { color:#c0c8d8; font-weight:500; }
+.info-popup .close-btn { margin-top:14px; background:#3a5070; border:none; color:#c0c8d8; padding:6px 16px; border-radius:4px; cursor:pointer; float:right; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="topbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <h1>CJSON-MAST 软件测试智能体</h1>
+      <span class="badge">Demo v1.0</span>
+    </div>
+    <div id="controls">
+      <button class="play-btn" onclick="startAutoPlay()" id="playBtn">▶ 自动演示</button>
+      <button onclick="resetDemo()">↺ 重置</button>
+      <button onclick="jumpStep(-1)">◀ 上一步</button>
+      <button onclick="jumpStep(1)">下一步 ▶</button>
+    </div>
+  </div>
+
+  <div id="main-canvas">
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div id="statusbar">
+    <div style="display:flex;align-items:center;gap:16px;">
+      <span id="stepName">就绪</span>
+      <div class="step-indicator" id="dots">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      </div>
+    </div>
+    <span id="timer">00:00</span>
+  </div>
+</div>
+
+<div class="info-popup" id="popup">
+  <h3 id="popupTitle"></h3>
+  <div id="popupBody"></div>
+  <button class="close-btn" onclick="closePopup()">关闭</button>
+</div>
+
+<script>
+const W = () => window.innerWidth;
+const H = () => window.innerHeight - 100;
+
+const COLORS = {
+  bg: '#0f1923',
+  node: '#1a3040',
+  nodeBorder: '#3a6080',
+  nodeActive: '#0066cc',
+  nodeDone: '#1a5040',
+  edge: '#3a5070',
+  edgeFlow: '#ffa500',
+  text: '#c0c8d8',
+  textDim: '#667788',
+  accent: '#00b894',
+  warn: '#ffa500',
+  rule: '#4488cc',
+  llm: '#cc66aa',
+  highlight: '#00b894',
+};
+
+let canvas, ctx, animFrame;
+let step = 0; // 0=架构总览 1=调度 2=生成 3=执行 4=分析 5=报告 6=对比
+let subStep = 0;
+let autoPlaying = false;
+let autoTimer = null;
+let particles = [];
+let flowingEdges = [];
+let startTime = 0;
+let elapsedSec = 0;
+let timerInterval = null;
+
+function init() {
+  canvas = document.getElementById('canvas');
+  canvas.width = W(); canvas.height = H();
+  ctx = canvas.getContext('2d');
+  window.addEventListener('resize', () => { canvas.width=W(); canvas.height=H(); });
+  document.addEventListener('keydown', e => { if(e.key==='ArrowRight') jumpStep(1); if(e.key==='ArrowLeft') jumpStep(-1); if(e.key===' ') { e.preventDefault(); togglePlay(); } });
+  resetDemo();
+  loop();
+}
+
+const NODE_POS = {
+  overview: {
+    coordinator:  {x:0.50, y:0.10},
+    structure:    {x:0.18, y:0.38},
+    boundary:     {x:0.50, y:0.38},
+    mutation:     {x:0.82, y:0.38},
+    seedPool:     {x:0.50, y:0.60},
+    dockerRunner: {x:0.50, y:0.78},
+    coverage:     {x:0.50, y:0.92},
+  },
+  dispatch:   {x:0.50, y:0.15},
+  generate:   {x:0.50, y:0.45},
+  execute:    {x:0.50, y:0.65},
+  analyze:    {x:0.50, y:0.82},
+  report:     {x:0.50, y:0.94},
+};
+
+function drawNode(x, y, w, h, label, sub, active, done, color) {
+  const ax = x * canvas.width, ay = y * canvas.height;
+  const bw = w || 160, bh = h || 50;
+  const rx = ax - bw/2, ry = ay - bh/2;
+
+  ctx.save();
+  let fill = COLORS.node;
+  let border = COLORS.nodeBorder;
+  if (done) { fill = COLORS.nodeDone; border = COLORS.accent; }
+  if (active) { fill = COLORS.nodeActive; border = '#fff'; ctx.shadowColor = color || COLORS.accent; ctx.shadowBlur = 16; }
+
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = border;
+  ctx.lineWidth = active ? 2.5 : 1.5;
+  ctx.beginPath();
+  ctx.roundRect(rx, ry, bw, bh, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = COLORS.text;
+  ctx.font = 'bold 14px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, ax, ay + 2);
+  if (sub) {
+    ctx.fillStyle = COLORS.textDim;
+    ctx.font = '11px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText(sub, ax, ay + 18);
+  }
+  ctx.restore();
+  return {x:ax, y:ay, w:bw, h:bh, rx, ry};
+}
+
+function drawArrow(from, to, active, label) {
+  ctx.save();
+  ctx.strokeStyle = active ? COLORS.edgeFlow : COLORS.edge;
+  ctx.lineWidth = active ? 2.5 : 1;
+  ctx.globalAlpha = active ? 1 : 0.5;
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x, to.y);
+  ctx.stroke();
+
+  // arrowhead
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  const hx = to.x - Math.cos(angle) * (to.h ? to.h/2 : 20);
+  const hy = to.y - Math.sin(angle) * (to.h ? to.h/2 : 20);
+  ctx.fillStyle = active ? COLORS.edgeFlow : COLORS.edge;
+  ctx.beginPath();
+  ctx.moveTo(hx, hy);
+  ctx.lineTo(hx - 8*Math.cos(angle-0.5) - 8*Math.sin(angle-0.5), hy - 8*Math.sin(angle-0.5) + 8*Math.cos(angle-0.5));
+  ctx.lineTo(hx - 8*Math.cos(angle+0.5) - 8*Math.sin(angle+0.5), hy - 8*Math.sin(angle+0.5) + 8*Math.cos(angle+0.5));
+  ctx.fill();
+
+  if (label) {
+    ctx.fillStyle = COLORS.textDim;
+    ctx.font = '11px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, (from.x+to.x)/2, (from.y+to.y)/2 - 10);
+  }
+  ctx.restore();
+}
+
+function drawTitle(text, x, y) {
+  ctx.save();
+  ctx.fillStyle = '#e0e0e0';
+  ctx.font = 'bold 18px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, x*canvas.width, y*canvas.height);
+  ctx.restore();
+}
+
+function drawBadge(text, x, y, color) {
+  ctx.save();
+  const bw = ctx.measureText(text).width + 20;
+  ctx.fillStyle = color + '22';
+  ctx.strokeStyle = color + '55';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x*canvas.width - bw/2, y*canvas.height - 12, bw, 24, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.font = 'bold 11px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, x*canvas.width, y*canvas.height + 4);
+  ctx.restore();
+}
+
+function renderStep0() {
+  // ===== 架构总览 =====
+  drawTitle('CJSON-MAST 系统架构', 0.5, 0.04);
+
+  const pos = NODE_POS.overview;
+  const c = drawNode(pos.coordinator.x, pos.coordinator.y, 200, 46, '🎯 CoordinatorAgent', '调度器 · 预算分配 · 收敛判断', step===1, step>0, COLORS.warn);
+  const s = drawNode(pos.structure.x, pos.structure.y, 150, 54, '🏗 StructureAgent', '结构专家 · 嵌套JSON生成', false, step===1, COLORS.rule);
+  const b = drawNode(pos.boundary.x, pos.boundary.y, 150, 54, '🔍 BoundaryAgent', '边界专家 · 极端值测试', false, step===1, COLORS.rule);
+  const m = drawNode(pos.mutation.x, pos.mutation.y, 150, 54, '🧬 MutationAgent', '变异专家 · 7种变异算子', false, step===1, COLORS.rule);
+  const sp = drawNode(pos.seedPool.x, pos.seedPool.y, 160, 46, '📦 SeedPool', 'Whitebox / Greybox / Crashes', false, step===1);
+  const dr = drawNode(pos.dockerRunner.x, pos.dockerRunner.y, 170, 54, '🐳 DockerRunner', '编译 · 执行 · Valgrind · gcov', false, false);
+  const cov = drawNode(pos.coverage.x, pos.coverage.y, 160, 46, '📊 覆盖率分析', 'gcov解析 · 函数级追踪', false, false);
+
+  drawArrow({x:c.x,y:c.y+c.h/2}, {x:s.x,y:s.y-s.h/2}, step===1, '分配预算');
+  drawArrow({x:c.x,y:c.y+c.h/2}, {x:b.x,y:b.y-b.h/2}, step===1);
+  drawArrow({x:c.x,y:c.y+c.h/2}, {x:m.x,y:m.y-m.h/2}, step===1);
+  drawArrow({x:s.x,y:s.y+s.h/2}, {x:sp.x,y:sp.y-sp.h/2}, step===1, '注入种子');
+  drawArrow({x:b.x,y:b.y+b.h/2}, {x:sp.x,y:sp.y-sp.h/2}, step===1);
+  drawArrow({x:m.x,y:m.y+m.h/2}, {x:sp.x,y:sp.y-sp.h/2}, step===1);
+  drawArrow({x:sp.x,y:sp.y+sp.h/2}, {x:dr.x,y:dr.y-dr.h/2}, false, '输入测试');
+  drawArrow({x:dr.x,y:dr.y+dr.h/2}, {x:cov.x,y:cov.y-cov.h/2}, false, 'gcov数据');
+
+  // 双轨标注
+  drawBadge('规则轨道 80%', 0.18, 0.50, COLORS.rule);
+  drawBadge('LLM轨道 20%', 0.82, 0.50, COLORS.llm);
+
+  // 图例
+  const lx = 0.80, ly = 0.88;
+  ctx.save();
+  ctx.fillStyle = COLORS.textDim;
+  ctx.font = '12px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('● 规则轨道 (80%) — 确定性高，速度快', lx*canvas.width, ly*canvas.height);
+  ctx.fillStyle = COLORS.llm;
+  ctx.fillText('● LLM轨道 (20%) — 探索性强，覆盖复杂边界', lx*canvas.width, (ly+0.03)*canvas.height);
+  ctx.restore();
+}
+
+function renderStep1() {
+  // ===== 调度阶段 =====
+  drawTitle('阶段 1: 调度 — CoordinatorAgent 预算分配', 0.5, 0.04);
+
+  const c = drawNode(0.50, 0.18, 240, 54, '🎯 CoordinatorAgent', 'Softmax竞争分配 · 覆盖率缺口加权', true, false, COLORS.warn);
+
+  // 三个柱状图表示预算分配
+  const agents = [
+    {name:'StructureAgent', ratio: 0.25, color: COLORS.rule, x:0.20},
+    {name:'BoundaryAgent', ratio: 0.25, color: COLORS.rule, x:0.50},
+    {name:'MutationAgent', ratio: 0.50, color: COLORS.rule, x:0.80},
+  ];
+
+  agents.forEach((a, i) => {
+    const ax = a.x * canvas.width;
+    const barH = 180 * a.ratio;
+    const barY = 0.55 * canvas.height;
+    // bar
+    ctx.fillStyle = a.color + '44';
+    ctx.fillRect(ax-35, barY-barH, 70, barH);
+    ctx.fillStyle = a.color;
+    ctx.fillRect(ax-35, barY-barH, 70, 4); // top line
+    ctx.fillStyle = COLORS.text;
+    ctx.font = 'bold 14px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(a.name, ax, barY + 22);
+    ctx.fillText(`${Math.round(a.ratio*100)}% (${Math.round(a.ratio*12)}个)`, ax, barY + 40);
+  });
+
+  drawArrow({x:c.x,y:c.y+c.h/2, h:c.h}, {x:0.20*canvas.width, y:0.55*canvas.height-90, h:0}, true);
+  drawArrow({x:c.x,y:c.y+c.h/2, h:c.h}, {x:0.50*canvas.width, y:0.55*canvas.height-90, h:0}, true);
+  drawArrow({x:c.x,y:c.y+c.h/2, h:c.h}, {x:0.80*canvas.width, y:0.55*canvas.height-90, h:0}, true);
+
+  // 公式
+  ctx.fillStyle = COLORS.textDim;
+  ctx.font = '12px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('分数 = (新增路径数 / 已用预算) × (1 + 覆盖率缺口 × 0.5)', 0.5*canvas.width, 0.75*canvas.height);
+  ctx.fillText('预算 = Softmax(分数) × 总预算', 0.5*canvas.width, 0.80*canvas.height);
+}
+
+function renderStep2() {
+  // ===== 生成阶段 =====
+  drawTitle('阶段 2: 生成 — 三 Agent 并行产出种子', 0.5, 0.04);
+
+  const s = drawNode(0.20, 0.35, 150, 54, '🏗 StructureAgent', '递归嵌套JSON结构', true, false, COLORS.rule);
+  const b = drawNode(0.50, 0.35, 150, 54, '🔍 BoundaryAgent', '边界值池 + Round-trip', true, false, COLORS.rule);
+  const m = drawNode(0.80, 0.35, 150, 54, '🧬 MutationAgent', '7种变异算子', true, false, COLORS.rule);
+
+  // LLM 轨道标注
+  drawBadge('LLM: 低覆盖函数→高难度结构', 0.20, 0.48, COLORS.llm);
+  drawBadge('LLM: 源码分析→隐藏阈值', 0.50, 0.48, COLORS.llm);
+  drawBadge('LLM: 崩溃历史→精准变异', 0.80, 0.48, COLORS.llm);
+
+  // 示例输入
+  const examples = [
+    {x:0.20, y:0.64, text:'{"a":{"b":{"c":[1,2]}}}', label:'嵌套结构'},
+    {x:0.50, y:0.64, text:'"\\uD800\\uDC00"', label:'Unicode边界'},
+    {x:0.80, y:0.64, text:'{"a":1e309}', label:'数字溢出变异'},
+  ];
+  examples.forEach(ex => {
+    ctx.fillStyle = '#1a2a1a';
+    ctx.strokeStyle = '#2a4a2a';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    const tw = 220, th = 40;
+    ctx.roundRect(ex.x*canvas.width-tw/2, ex.y*canvas.height-th/2, tw, th, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#88cc88';
+    ctx.font = '11px "SF Mono","Consolas",monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(ex.text, ex.x*canvas.width, ex.y*canvas.height-2);
+    ctx.fillStyle = COLORS.textDim;
+    ctx.font = '10px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText(ex.label, ex.x*canvas.width, ex.y*canvas.height+16);
+  });
+
+  drawArrow({x:s.x,y:s.y+s.h/2, h:s.h}, {x:s.x,y:0.64*canvas.height-20, h:0}, true);
+  drawArrow({x:b.x,y:b.y+b.h/2, h:b.h}, {x:b.x,y:0.64*canvas.height-20, h:0}, true);
+  drawArrow({x:m.x,y:m.y+m.h/2, h:m.h}, {x:m.x,y:0.64*canvas.height-20, h:0}, true);
+
+  // Mutation 算子列表
+  const ops = ['增加嵌套','改变类型','截断','特殊字符','破坏结构','Unicode变异','数字溢出'];
+  ctx.fillStyle = COLORS.textDim;
+  ctx.font = '11px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('7种变异算子: ' + ops.join(' | '), 0.80*canvas.width, 0.78*canvas.height);
+}
+
+function renderStep3() {
+  // ===== 执行阶段 =====
+  drawTitle('阶段 3: 执行 — DockerRunner 编译+运行+检测', 0.5, 0.04);
+
+  // 流程横排
+  const steps = [
+    {x:0.15, label:'编译', sub:'gcc -O0\n-fprofile-arcs\n-ftest-coverage', color:'#4488cc'},
+    {x:0.38, label:'执行', sub:'harness\ncJSON_Parse\ncJSON_Print', color:'#44aacc'},
+    {x:0.62, label:'Valgrind', sub:'内存泄漏检测\nXML输出解析', color:'#cc8844'},
+    {x:0.85, label:'gcov', sub:'覆盖率收集\n.gcov解析', color:'#44cc88'},
+  ];
+  steps.forEach((st, i) => {
+    const active = subStep >= i;
+    const n = drawNode(st.x, 0.40, 140, 64, st.label, st.sub, active, false, st.color);
+    if (i < steps.length-1) {
+      drawArrow({x:n.x+n.w/2, y:n.y, h:n.h}, {x:steps[i+1].x*canvas.width-70, y:n.y, h:0}, active);
+    }
+  });
+
+  // 代码预览
+  ctx.save();
+  ctx.fillStyle = '#0a1a10';
+  ctx.strokeStyle = '#1a4a1a';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(0.1*canvas.width, 0.55*canvas.height, 0.8*canvas.width, 0.35*canvas.height, 8);
+  ctx.fill();
+  ctx.stroke();
+  const code = [
+    '// harness.c — C语言测试驱动',
+    'char* input = read_file("input.txt");',
+    'cJSON* root = cJSON_Parse(input);    // 解析JSON',
+    'if (!root) { printf("PARSE_FAILED\\n"); return 1; }',
+    'char* printed = cJSON_Print(root);   // 序列化输出',
+    'cJSON_Delete(root);                  // 释放内存',
+    'printf("SUCCESS\\n"); return 0;',
+  ];
+  ctx.fillStyle = '#88cc88';
+  ctx.font = '13px "SF Mono","Consolas",monospace';
+  ctx.textAlign = 'left';
+  code.forEach((line, i) => {
+    ctx.fillText(line, 0.13*canvas.width, (0.58 + i*0.036)*canvas.height);
+  });
+  ctx.restore();
+}
+
+function renderStep4() {
+  // ===== 分析阶段 =====
+  drawTitle('阶段 4: 分析 — 覆盖率解析与Agent绩效更新', 0.5, 0.04);
+
+  // 覆盖率地图
+  const funcs = [
+    {name:'parse_hex4', rate:0.588, x:0.18, y:0.22},
+    {name:'utf16_literal_to_utf8', rate:0.445, x:0.42, y:0.22},
+    {name:'parse_string', rate:0.453, x:0.66, y:0.22},
+    {name:'parse_value', rate:0.430, x:0.18, y:0.42},
+    {name:'parse_number', rate:0.387, x:0.42, y:0.42},
+    {name:'cJSON_Delete', rate:0.750, x:0.66, y:0.42},
+  ];
+
+  funcs.forEach(f => {
+    const ax = f.x*canvas.width, ay = f.y*canvas.height;
+    const bw = 170, bh = 60;
+    // bg
+    ctx.fillStyle = '#1a2a30';
+    ctx.strokeStyle = '#2a4a50';
+    ctx.beginPath();
+    ctx.roundRect(ax-bw/2, ay-bh/2, bw, bh, 6);
+    ctx.fill();
+    ctx.stroke();
+    // progress bar
+    const pbw = bw - 20;
+    ctx.fillStyle = '#0a1a10';
+    ctx.fillRect(ax-pbw/2, ay+8, pbw, 10);
+    const g = ctx.createLinearGradient(ax-pbw/2, 0, ax-pbw/2+pbw*f.rate, 0);
+    g.addColorStop(0, '#00b894');
+    g.addColorStop(1, f.rate>0.5?'#44ff88':'#ffa500');
+    ctx.fillStyle = g;
+    ctx.fillRect(ax-pbw/2, ay+8, pbw*f.rate, 10);
+    // text
+    ctx.fillStyle = COLORS.text;
+    ctx.font = 'bold 12px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(f.name, ax, ay-8);
+    ctx.fillStyle = COLORS.textDim;
+    ctx.font = '11px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText(`${(f.rate*100).toFixed(1)}%`, ax, ay+32);
+  });
+
+  // Agent绩效表
+  const perf = [
+    {agent:'StructureAgent', budget:84, paths:206},
+    {agent:'BoundaryAgent', budget:84, paths:138},
+    {agent:'MutationAgent', budget:709, paths:228},
+    {agent:'MutationAgent-LLM', budget:164, paths:14},
+  ];
+  const tx = 0.50, ty = 0.72;
+  ctx.fillStyle = COLORS.text;
+  ctx.font = 'bold 14px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Agent 绩效汇总', tx*canvas.width, ty*canvas.height-30);
+
+  const headers = ['Agent', '预算消耗', '新路径数', '效率(路径/预算)'];
+  const thx = [0.30, 0.52, 0.70, 0.85];
+  ctx.font = '11px "PingFang SC","Microsoft YaHei",sans-serif';
+  headers.forEach((h, i) => { ctx.fillStyle=COLORS.textDim; ctx.textAlign='center'; ctx.fillText(h, thx[i]*canvas.width, ty*canvas.height-8); });
+
+  perf.forEach((p, i) => {
+    const y = (ty+0.05+i*0.038)*canvas.height;
+    ctx.fillStyle = p.agent.includes('LLM') ? COLORS.llm : COLORS.text;
+    ctx.fillText(p.agent, thx[0]*canvas.width, y);
+    ctx.fillText(p.budget, thx[1]*canvas.width, y);
+    ctx.fillText(p.paths, thx[2]*canvas.width, y);
+    ctx.fillText((p.paths/p.budget).toFixed(3), thx[3]*canvas.width, y);
+  });
+}
+
+function renderStep5() {
+  // ===== 报告生成 =====
+  drawTitle('阶段 5: 报告 — 结构化+可视化输出', 0.5, 0.04);
+
+  const files = [
+    {x:0.25, y:0.35, icon:'📄', name:'results.json', size:'46KB', desc:'结构化JSON\n全部39函数覆盖率\nAgent绩效数据'},
+    {x:0.50, y:0.35, icon:'📊', name:'report.html', size:'156KB', desc:'可视化HTML报告\nmatplotlib趋势图\nJinja2模板渲染'},
+    {x:0.75, y:0.35, icon:'📝', name:'detail.txt', size:'—', desc:'纯文本详细报告\n逐函数覆盖明细\n覆盖率趋势摘要'},
+  ];
+  files.forEach(f => {
+    const n = drawNode(f.x, f.y, 160, 80, `${f.icon} ${f.name}`, f.desc, true, false, COLORS.accent);
+    ctx.fillStyle = COLORS.textDim;
+    ctx.font = '11px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(f.size, f.x*canvas.width, f.y*canvas.height - 48);
+  });
+
+  // 结果摘要
+  const sumX = 0.50, sumY = 0.65;
+  ctx.fillStyle = '#1a2a30';
+  ctx.strokeStyle = '#2a4a50';
+  ctx.beginPath();
+  ctx.roundRect(sumX*canvas.width-200, sumY*canvas.height-30, 400, 90, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  const metrics = [
+    {label:'cJSON覆盖率', value:'36.0%', color:COLORS.accent},
+    {label:'唯一输入', value:'98', color:COLORS.text},
+    {label:'运行轮次', value:'20轮', color:COLORS.text},
+    {label:'总耗时', value:'48.9 min', color:COLORS.warn},
+  ];
+  metrics.forEach((m, i) => {
+    const mx = (sumX - 0.20 + i*0.13)*canvas.width;
+    ctx.fillStyle = m.color;
+    ctx.font = 'bold 22px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(m.value, mx, sumY*canvas.height+6);
+    ctx.fillStyle = COLORS.textDim;
+    ctx.font = '11px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText(m.label, mx, sumY*canvas.height+26);
+  });
+}
+
+function renderStep6() {
+  // ===== 对比分析 =====
+  drawTitle('结果对比: 纯规则轨道 vs LLM双轨制', 0.5, 0.04);
+
+  // 对比表
+  const data = [
+    {metric:'cJSON覆盖率', rule:'34.2%', llm:'36.0%', diff:'+1.8%', better:'llm'},
+    {metric:'整体覆盖率', rule:'35.1%', llm:'36.8%', diff:'+1.7%', better:'llm'},
+    {metric:'唯一输入数', rule:'115', llm:'98', diff:'-17', better:'rule'},
+    {metric:'运行轮次', rule:'17轮(收敛)', llm:'20轮(跑满)', diff:'+3', better:'rule'},
+    {metric:'总耗时', rule:'9.6分钟', llm:'48.9分钟', diff:'×5.1', better:'rule'},
+  ];
+
+  const thX = [0.15, 0.32, 0.52, 0.70, 0.85];
+  const tY = 0.18;
+  ctx.font = '12px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillStyle = COLORS.textDim;
+  ctx.textAlign = 'center';
+  ['指标', '纯规则轨道', 'LLM双轨制', '变化', ''].forEach((h, i) => ctx.fillText(h, thX[i]*canvas.width, tY*canvas.height));
+
+  data.forEach((d, i) => {
+    const y = (tY+0.055+i*0.07)*canvas.height;
+    ctx.fillStyle = COLORS.text; ctx.fillText(d.metric, thX[0]*canvas.width, y);
+    ctx.fillText(d.rule, thX[1]*canvas.width, y);
+    ctx.fillText(d.llm, thX[2]*canvas.width, y);
+    ctx.fillStyle = d.better==='llm' ? COLORS.accent : COLORS.warn;
+    ctx.fillText(d.diff, thX[3]*canvas.width, y);
+  });
+
+  // LLM贡献证据
+  const ex = 0.50, ey = 0.62;
+  drawTitle('LLM 关键贡献', ex, ey-0.03);
+
+  const contribs = [
+    {fn:'parse_hex4', from:47.1, to:58.8, delta:'+11.7%'},
+    {fn:'utf16_literal_to_utf8', from:32.8, to:44.5, delta:'+11.7%'},
+    {fn:'parse_string', from:42.2, to:45.3, delta:'+3.1%'},
+  ];
+  contribs.forEach((c, i) => {
+    const cx = (0.22 + i*0.26)*canvas.width, cy = ey*canvas.height+15;
+    ctx.fillStyle = '#1a2a30';
+    ctx.strokeStyle = '#2a4a50';
+    ctx.beginPath();
+    ctx.roundRect(cx-110, cy-10, 220, 70, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = COLORS.text;
+    ctx.font = 'bold 13px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(c.fn, cx, cy+6);
+    ctx.fillStyle = COLORS.textDim;
+    ctx.font = '11px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText(`${c.from}% → ${c.to}%`, cx, cy+26);
+    ctx.fillStyle = COLORS.accent;
+    ctx.font = 'bold 14px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText(c.delta, cx, cy+46);
+  });
+
+  // 结论
+  ctx.fillStyle = COLORS.warn;
+  ctx.font = 'bold 14px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('结论: LLM提升覆盖率 +1.8%，但时间成本 ×5.1 → 有效但效率代价高', 0.5*canvas.width, 0.88*canvas.height);
+  ctx.fillText('164次LLM调用产生14条新路径 → 边际收益递减，需优化调用策略', 0.5*canvas.width, 0.93*canvas.height);
+}
+
+const STEP_RENDERERS = [renderStep0, renderStep1, renderStep2, renderStep3, renderStep4, renderStep5, renderStep6];
+const STEP_NAMES = ['架构总览', '调度: 预算分配', '生成: 种子产出', '执行: DockerRunner', '分析: 覆盖率', '报告: 输出', '对比分析'];
+const STEP_DURATIONS = [5000, 4000, 5000, 5000, 5000, 4000, 6000];
+
+function loop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = COLORS.bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  STEP_RENDERERS[step]();
+
+  // 更新状态
+  document.getElementById('stepName').textContent = `步骤 ${step+1}/7: ${STEP_NAMES[step]}`;
+  const dots = document.querySelectorAll('#dots .dot');
+  dots.forEach((d, i) => {
+    d.className = 'dot';
+    if (i < step) d.classList.add('done');
+    if (i === step) d.classList.add('active');
+  });
+
+  animFrame = requestAnimationFrame(loop);
+}
+
+function jumpStep(delta) {
+  step = Math.max(0, Math.min(6, step + delta));
+  subStep = 0;
+}
+
+function resetDemo() {
+  step = 0; subStep = 0; autoPlaying = false;
+  if (autoTimer) clearTimeout(autoTimer);
+  if (timerInterval) clearInterval(timerInterval);
+  elapsedSec = 0;
+  document.getElementById('timer').textContent = '00:00';
+  document.getElementById('playBtn').textContent = '▶ 自动演示';
+  document.getElementById('playBtn').classList.remove('active');
+}
+
+function startAutoPlay() {
+  if (autoPlaying) { resetDemo(); return; }
+  autoPlaying = true;
+  step = 0; subStep = 0;
+  elapsedSec = 0;
+  document.getElementById('playBtn').textContent = '⏸ 停止';
+  document.getElementById('playBtn').classList.add('active');
+  document.getElementById('timer').textContent = '00:00';
+  timerInterval = setInterval(() => { elapsedSec++; const m=Math.floor(elapsedSec/60),s=elapsedSec%60; document.getElementById('timer').textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`; }, 1000);
+  advanceAuto();
+}
+
+function advanceAuto() {
+  if (!autoPlaying) return;
+  if (step === 3) {
+    // Step 3 has sub-steps
+    if (subStep < 4) { subStep++; autoTimer = setTimeout(advanceAuto, 1200); return; }
+    subStep = 0;
+  }
+  if (step < 6) { step++; subStep = 0; autoTimer = setTimeout(advanceAuto, STEP_DURATIONS[step]); }
+  else { resetDemo(); }
+}
+
+function togglePlay() {
+  if (autoPlaying) resetDemo(); else startAutoPlay();
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
